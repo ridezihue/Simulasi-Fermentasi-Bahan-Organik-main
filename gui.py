@@ -1,7 +1,6 @@
 import contextlib
 import io
 import tkinter as tk
-import tkinter.font as tkfont
 
 import customtkinter as ctk
 
@@ -21,29 +20,33 @@ INTERVAL_FRAME_MS = 50
 MAKS_JAM = 5000           # di atas ini animasi mulai berat
 PH_GRAFIK_MIN, PH_GRAFIK_MAKS = 3.0, 13.0
 
-# Warna UI: hijau hanya untuk aksi utama, warna lain berasal dari status
+# Tema gelap dipilih karena ilustrasi bahan berwarna pucat (tape krem, tempe putih):
+# di latar terang keduanya hilang. Palet: netral abu + satu aksen.
+# Aksen (tombol putih) hanya di tombol Mulai. Warna lain hanya dari status bahan,
+# supaya hijau/kuning/merah selalu berarti matang/fermentasi/busuk.
 BG = "#141619"
 SURFACE = "#1d2024"
 SURFACE_2 = "#121417"
 BORDER = "#2c3036"
 TEKS = "#e6e7ea"
 TEKS_REDUP = "#a3a9b2"
-AKSEN = "#2fa572"
-AKSEN_HOVER = "#268a5f"
+AKSEN = "#e6e7ea"
+AKSEN_HOVER = "#ffffff"
+AKSEN_TEKS = "#141619"
 NETRAL = "#343941"
 NETRAL_HOVER = "#41474f"
-ERROR = "#e5484d"
+ERROR = "#ff6b6b"
 ERROR_LATAR = "#3a1d1f"
 FONT = "Segoe UI"
 
 LABEL_STATUS = {"MENTAH": "Mentah", "FERMENTASI": "Fermentasi", "MATANG": "Matang", "BUSUK": "Busuk"}
-TEKS_VERDIK = {"MENTAH": "MENTAH", "FERMENTASI": "BELUM MATANG", "MATANG": "MATANG", "BUSUK": "BUSUK"}
-# (latar badge, warna teks di atasnya)
+TEKS_VERDIK = {"MENTAH": "Mentah", "FERMENTASI": "Belum matang", "MATANG": "Matang", "BUSUK": "Busuk"}
+# Satu warna per status: dipakai untuk teks status, isi bar indikator, dan titik grafik
 WARNA_STATUS = {
-    "MENTAH": ("#6b7280", "#ffffff"),
-    "FERMENTASI": ("#f5a623", "#1b1300"),
-    "MATANG": ("#2ecc71", "#052e16"),
-    "BUSUK": ("#b3261e", "#ffffff"),
+    "MENTAH": "#a3a9b2",
+    "FERMENTASI": "#f5b94a",
+    "MATANG": "#4ade80",
+    "BUSUK": "#ff6b6b",
 }
 
 # Warna bahan dipakai ilustrasi dan legenda, jadi keduanya selalu sama
@@ -107,9 +110,9 @@ def status_pada(riwayat: list, jam: float) -> dict:
 def info_indikator(data: dict) -> dict:
     if data["bahan"] == "Singkong":
         return {"nama": "Glukosa tersisa", "kolom": "Glukosa", "syarat": "Matang saat habis",
-                "maks": data["indikator"][0], "warna": "#e9d78f"}
+                "maks": data["indikator"][0]}
     return {"nama": "Miselium", "kolom": "Miselium", "syarat": "Matang saat penuh",
-            "maks": data["berat"] * 20, "warna": "#f4f3ec"}
+            "maks": data["berat"] * 20}
 
 
 def ringkas(data: dict, ph_aman: float) -> dict:
@@ -145,7 +148,8 @@ def keterangan(s: dict, r: dict) -> str:
         return "Belum dimulai."
     if s["jam"] >= r["total"]:
         return f"Selesai di jam {r['total']}, belum matang."
-    return "Sedang fermentasi."
+    # Status sudah tertulis besar di kartu, jadi kalimat ini memberi posisi waktunya
+    return f"Jam {s['jam']} dari {r['total']} jam."
 
 
 def tabel_teks(data: dict) -> str:
@@ -191,7 +195,7 @@ def gambar_singkong(c, w, h, status, kedap):
         c.create_arc(x0, bibir - dalam, x1, bibir + dalam, start=180, extent=180,
                      fill="#9aa0ab", outline="#c4c9d2", width=2)
         c.create_line(x0, bibir, x1, bibir, fill="#c4c9d2", width=2)
-        c.create_text(w / 2, h - 16, fill="#f0a35e", font=(FONT, 9), text="Wadah terbuka: udara masuk")
+        c.create_text(w / 2, h - 16, fill=TEKS_REDUP, font=(FONT, 9), text="Wadah terbuka: udara masuk")
         posisi = [(w * (0.36 + i % 3 * 0.14), bibir + h * (0.08 + i // 3 * 0.13)) for i in range(6)]
 
     for x, y in posisi:
@@ -220,66 +224,13 @@ def gambar_tempe(c, w, h, status, kedap):
         c.create_text(w / 2, h - 16, fill=WARNA_KEDAP, font=(FONT, 9),
                       text="Bungkus tertutup: jamur tidak dapat udara")
     else:
-        c.create_text(w / 2, h - 16, fill="#a7f0b5", font=(FONT, 9),
+        c.create_text(w / 2, h - 16, fill=TEKS_REDUP, font=(FONT, 9),
                       text="Bungkus terbuka: jamur mendapat udara")
 
 
 def gambar_tanda_busuk(c, w, h):
-    c.create_rectangle(2, 2, w - 2, h - 2, outline=ERROR, width=4)
-    c.create_rectangle(w / 2 - 52, 8, w / 2 + 52, 34, fill=ERROR, outline="")
-    c.create_text(w / 2, 21, fill="#ffffff", font=(FONT, 12, "bold"), text="BUSUK")
-
-
-def gambar_legenda(c, bahan, status_kini):
-    c.delete("all")
-    font = tkfont.Font(family=FONT, size=9)
-    tebal = tkfont.Font(family=FONT, size=9, weight="bold")
-    lebar = max(c.winfo_width(), 200)
-    kiri, tinggi_baris = 88, 22
-
-    def contoh_warna(status):
-        def gambar(x, y):
-            if bahan == "Singkong":
-                c.create_oval(x, y - 5, x + 16, y + 5, fill=WARNA_SINGKONG[status], outline="#8a7a4a")
-            else:
-                c.create_rectangle(x, y - 5, x + 16, y + 5, fill=WARNA_TEMPE[status], outline=WARNA_BUNGKUS[1])
-                for dx in (4, 8, 12) if status in BUTIR_TEMPE else ():
-                    c.create_oval(x + dx - 1.5, y - 1.5, x + dx + 1.5, y + 1.5,
-                                  fill=BUTIR_TEMPE[status], outline="")
-            if status == status_kini:
-                c.create_rectangle(x - 3, y - 8, x + 19, y + 8, outline=TEKS)
-        return gambar
-
-    warna = [(contoh_warna(st), LABEL_STATUS[st], st == status_kini) for st in LABEL_STATUS]
-    if bahan == "Singkong":
-        simbol = [(lambda x, y: c.create_oval(x + 4, y - 4, x + 12, y + 4, outline=WARNA_GELEMBUNG),
-                   "Gelembung gas fermentasi", False)]
-    else:
-        simbol = [(lambda x, y: c.create_rectangle(x, y - 6, x + 16, y + 6, fill=WARNA_BUNGKUS[0],
-                                                   outline=WARNA_BUNGKUS[1]), "Pembungkus", False),
-                  (lambda x, y: c.create_rectangle(x, y - 6, x + 16, y + 6, outline=WARNA_KEDAP,
-                                                   dash=(3, 2)), "Bungkus rapat", False)]
-    simbol.append((lambda x, y: c.create_oval(x + 2, y - 6, x + 14, y + 6, fill=WARNA_JAMUR, outline=""),
-                   "Jamur pembusuk", False))
-
-    # Item mengalir ke kanan dan turun ke baris baru bila tidak muat
-    y = 14
-    for judul, items in (("Warna bahan", warna), ("Simbol", simbol)):
-        c.create_text(10, y, anchor="w", fill=TEKS_REDUP, font=font, text=judul)
-        x = kiri
-        for gambar, teks, aktif in items:
-            f = tebal if aktif else font
-            lebar_item = 22 + f.measure(teks)
-            if x > kiri and x + lebar_item > lebar - 8:
-                x, y = kiri, y + tinggi_baris
-            gambar(x, y)
-            c.create_text(x + 22, y, anchor="w", fill=TEKS if aktif else TEKS_REDUP, font=f, text=teks)
-            x += lebar_item + 14
-        y += tinggi_baris
-
-    tinggi = y - tinggi_baris + 14
-    if int(c.cget("height")) != tinggi:
-        c.configure(height=tinggi)
+    # Status "Busuk" sudah tertulis besar di atas kartu, jadi cukup bingkai merah
+    c.create_rectangle(1, 1, w - 1, h - 1, outline=ERROR, width=2)
 
 
 def gambar_grafik(c, riwayat, jam_maks, jam_kini, batas_ph=None):
@@ -314,7 +265,7 @@ def gambar_grafik(c, riwayat, jam_maks, jam_kini, batas_ph=None):
     xk = X(min(jam_kini, riwayat[-1]["jam"]))
     c.create_line(xk, gy, xk, gy + gh, fill="#5c636d")
     c.create_oval(xk - 5, Y(s["ph"]) - 5, xk + 5, Y(s["ph"]) + 5,
-                  fill=WARNA_STATUS[s["status"]][0], outline=SURFACE_2, width=2)
+                  fill=WARNA_STATUS[s["status"]], outline=SURFACE_2, width=2)
     c.create_text(gx, h - 4, anchor="sw", fill=TEKS_REDUP, font=font, text="jam 0")
     c.create_text(gx + gw, h - 4, anchor="se", fill=TEKS_REDUP, font=font, text=f"jam {jam_maks}")
 
@@ -339,7 +290,6 @@ class AplikasiSimulasi(ctk.CTk):
         self._vars = []           # StringVar harus disimpan, kalau tidak dibuang garbage collector
         self._jadwal = None
         self._cache = {}          # nilai terakhir tiap widget, agar configure() tidak diulang tiap frame
-        self._legenda_kini = {}
 
         self._bangun_layout()
         self.terapkan()
@@ -460,7 +410,8 @@ class AplikasiSimulasi(ctk.CTk):
         dock = ctk.CTkFrame(tab, fg_color=SURFACE, corner_radius=10)
         dock.grid(row=1, column=0, columnspan=2, sticky="ew", padx=6, pady=4)
         self.btn_mulai = ctk.CTkButton(dock, text="▶  Mulai", width=110, height=34, command=self.mulai,
-                                       fg_color=AKSEN, hover_color=AKSEN_HOVER, state="disabled",
+                                       fg_color=AKSEN, hover_color=AKSEN_HOVER, text_color=AKSEN_TEKS,
+                                       text_color_disabled="#6b7079", state="disabled",
                                        font=ctk.CTkFont(weight="bold"))
         self.btn_mulai.pack(side="left", padx=(12, 6), pady=10)
         self.btn_jeda = ctk.CTkButton(dock, text="Jeda", width=80, height=34, fg_color=NETRAL,
@@ -473,53 +424,62 @@ class AplikasiSimulasi(ctk.CTk):
                                     font=ctk.CTkFont(size=13, weight="bold"))
         self.lbl_jam.pack(side="right", padx=(12, 14))
         self.slider = ctk.CTkSlider(dock, from_=0, to=1, command=self._geser, button_color=TEKS,
-                                    button_hover_color="#ffffff", progress_color=AKSEN)
+                                    button_hover_color="#ffffff", fg_color=NETRAL,
+                                    progress_color="#6b7079")
         self.slider.set(0)
         self.slider.pack(side="left", fill="x", expand=True)
 
     def _kartu_mesin(self, parent, k):
+        # Urutan kartu mengikuti pertanyaan penonton: jadi atau busuk? kenapa? lalu buktinya
         kartu = ctk.CTkFrame(parent, fg_color=SURFACE, corner_radius=10)
         kartu.grid_columnconfigure(0, weight=1)
-        kartu.grid_rowconfigure(4, weight=1)
+        kartu.grid_rowconfigure(3, weight=1)
         ui = {"frame": kartu}
 
         head = ctk.CTkFrame(kartu, fg_color="transparent")
-        head.grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 0))
-        ctk.CTkLabel(head, text=f"Mesin {k}", text_color=TEKS_REDUP,
-                     font=ctk.CTkFont(size=12)).pack(side="top", anchor="w")
-        ctk.CTkLabel(head, text=JUDUL[k], text_color=TEKS,
-                     font=ctk.CTkFont(size=17, weight="bold")).pack(side="left")
-        ui["badge"] = ctk.CTkLabel(head, text="", width=96, height=28, corner_radius=6,
-                                   font=ctk.CTkFont(size=13, weight="bold"))
-        ui["badge"].pack(side="right")
+        head.grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 0))
+        head.grid_columnconfigure(0, weight=1)
+        ui["kondisi"] = ctk.CTkLabel(head, text="", text_color=TEKS_REDUP, anchor="w", height=16,
+                                     font=ctk.CTkFont(size=12))
+        ui["kondisi"].grid(row=0, column=0, sticky="w")
+        ctk.CTkLabel(head, text=JUDUL[k], text_color=TEKS, anchor="w",
+                     font=ctk.CTkFont(size=15, weight="bold")).grid(row=1, column=0, sticky="w")
+        ui["status"] = ctk.CTkLabel(head, text="", anchor="e",
+                                    font=ctk.CTkFont(size=26, weight="bold"))
+        ui["status"].grid(row=0, column=1, rowspan=2, sticky="e")
+        ui["ket"] = ctk.CTkLabel(kartu, text="", text_color=TEKS, anchor="w", justify="left",
+                                 wraplength=380, font=ctk.CTkFont(size=13))
+        ui["ket"].grid(row=1, column=0, sticky="w", padx=16, pady=(2, 12))
 
-        ui["ket"] = ctk.CTkLabel(kartu, text="", text_color=TEKS, wraplength=380, justify="left",
-                                 font=ctk.CTkFont(size=13))
-        ui["ket"].grid(row=1, column=0, sticky="w", padx=14, pady=(6, 0))
-        ui["info"] = ctk.CTkLabel(kartu, text="", text_color=TEKS_REDUP, wraplength=380, justify="left",
-                                  font=ctk.CTkFont(size=12))
-        ui["info"].grid(row=2, column=0, sticky="w", padx=14, pady=(0, 8))
+        # Angka yang berubah tiap jam: indikator matang lebih lebar dari pH dan tekstur
+        angka = ctk.CTkFrame(kartu, fg_color="transparent")
+        angka.grid(row=2, column=0, sticky="ew", padx=16, pady=(0, 12))
+        angka.grid_columnconfigure(0, weight=3)
+        angka.grid_columnconfigure((1, 2), weight=1)
+        kecil, besar = ctk.CTkFont(size=11), ctk.CTkFont(size=18, weight="bold")
 
-        ind = ctk.CTkFrame(kartu, fg_color=SURFACE_2, corner_radius=8)
-        ind.grid(row=3, column=0, sticky="ew", padx=14, pady=(0, 8))
+        ind = ctk.CTkFrame(angka, fg_color="transparent")
+        ind.grid(row=0, column=0, sticky="ew", padx=(0, 16))
         ind.grid_columnconfigure(0, weight=1)
-        tebal = ctk.CTkFont(size=12, weight="bold")
-        ui["ind_nama"] = ctk.CTkLabel(ind, text="", text_color=TEKS, anchor="w", height=18, font=tebal)
-        ui["ind_nama"].grid(row=0, column=0, sticky="w", padx=10, pady=(8, 0))
-        ui["ind_nilai"] = ctk.CTkLabel(ind, text="", text_color=TEKS, anchor="e", height=18, font=tebal)
-        ui["ind_nilai"].grid(row=0, column=1, sticky="e", padx=10, pady=(8, 0))
-        ui["ind_bar"] = ctk.CTkProgressBar(ind, height=10, corner_radius=4, fg_color="#2a2e34")
-        ui["ind_bar"].grid(row=1, column=0, columnspan=2, sticky="ew", padx=10, pady=(6, 2))
-        ui["ind_syarat"] = ctk.CTkLabel(ind, text="", text_color=TEKS_REDUP, anchor="w", height=16,
-                                        font=ctk.CTkFont(size=11))
-        ui["ind_syarat"].grid(row=2, column=0, columnspan=2, sticky="w", padx=10, pady=(0, 6))
+        ui["ind_nama"] = ctk.CTkLabel(ind, text="", text_color=TEKS_REDUP, anchor="w", height=14, font=kecil)
+        ui["ind_nama"].grid(row=0, column=0, sticky="w")
+        ui["ind_nilai"] = ctk.CTkLabel(ind, text="", text_color=TEKS, anchor="w", height=24, font=besar)
+        ui["ind_nilai"].grid(row=1, column=0, sticky="w")
+        ui["ind_bar"] = ctk.CTkProgressBar(ind, height=6, corner_radius=3, fg_color=NETRAL)
+        ui["ind_bar"].grid(row=2, column=0, sticky="ew", pady=(4, 0))
+
+        for col, kunci, nama in ((1, "ph", "pH"), (2, "tekstur", "Tekstur")):
+            kotak = ctk.CTkFrame(angka, fg_color="transparent")
+            kotak.grid(row=0, column=col, sticky="nw")
+            ctk.CTkLabel(kotak, text=nama, text_color=TEKS_REDUP, anchor="w", height=14,
+                         font=kecil).pack(anchor="w")
+            ui[kunci] = ctk.CTkLabel(kotak, text="", text_color=TEKS, anchor="w", height=24, font=besar)
+            ui[kunci].pack(anchor="w")
 
         ui["mesin"] = tk.Canvas(kartu, bg=SURFACE_2, highlightthickness=0)
-        ui["mesin"].grid(row=4, column=0, sticky="nsew", padx=14)
-        ui["legenda"] = tk.Canvas(kartu, height=50, bg=SURFACE_2, highlightthickness=0)
-        ui["legenda"].grid(row=5, column=0, sticky="ew", padx=14, pady=(1, 8))
-        ui["grafik"] = tk.Canvas(kartu, height=130, bg=SURFACE_2, highlightthickness=0)
-        ui["grafik"].grid(row=6, column=0, sticky="ew", padx=14, pady=(0, 14))
+        ui["mesin"].grid(row=3, column=0, sticky="nsew", padx=16)
+        ui["grafik"] = tk.Canvas(kartu, height=120, bg=SURFACE, highlightthickness=0)
+        ui["grafik"].grid(row=4, column=0, sticky="ew", padx=8, pady=(10, 12))
         return ui
 
     def _bangun_tab_hasil(self, tab):
@@ -540,8 +500,8 @@ class AplikasiSimulasi(ctk.CTk):
                          font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, sticky="w",
                                                                         padx=14, pady=(12, 6))
             ui = {
-                "verdik": ctk.CTkLabel(f, text="—", corner_radius=8, height=44,
-                                       font=ctk.CTkFont(size=20, weight="bold")),
+                "verdik": ctk.CTkLabel(f, text="—", anchor="w", height=40,
+                                       font=ctk.CTkFont(size=28, weight="bold")),
                 "alasan": ctk.CTkLabel(f, text="", text_color=TEKS, wraplength=400, justify="left"),
                 "ringkas": ctk.CTkLabel(f, text="", text_color=TEKS_REDUP, justify="left",
                                         font=ctk.CTkFont(size=12)),
@@ -699,18 +659,18 @@ class AplikasiSimulasi(ctk.CTk):
     def _perbarui_kartu(self, k, jam):
         d, ui = self.sim[k], self.kartu[k]
         s = status_pada(d["hourly"], jam)
-        fg, teks = WARNA_STATUS[s["status"]]
+        warna = WARNA_STATUS[s["status"]]
         udara = "kedap udara" if d["kedap"] else "udara terbuka"
-        self._atur(ui["badge"], text=LABEL_STATUS[s["status"]], fg_color=fg, text_color=teks)
+        self._atur(ui["kondisi"], text=f"Mesin {k} · {d['suhu']:g} °C · {udara}")
+        self._atur(ui["status"], text=LABEL_STATUS[s["status"]], text_color=warna)
         self._atur(ui["ket"], text=keterangan(s, d["ringkas"]))
-        self._atur(ui["info"], text=f"Jam {s['jam']} · pH {s['ph']:.2f} · Tekstur {s['tekstur']:.0f} · "
-                                    f"{d['suhu']:g} °C · {udara}")
+        self._atur(ui["ph"], text=f"{s['ph']:.2f}")
+        self._atur(ui["tekstur"], text=f"{s['tekstur']:.0f}")
 
         ind = info_indikator(d)
-        self._atur(ui["ind_nama"], text=ind["nama"])
-        self._atur(ui["ind_syarat"], text=ind["syarat"])
+        self._atur(ui["ind_nama"], text=f"{ind['nama']} · {ind['syarat'].lower()}")
         self._atur(ui["ind_nilai"], text=f"{s['indikator']:.1f} / {ind['maks']:g}")
-        self._atur(ui["ind_bar"], progress_color=ind["warna"])
+        self._atur(ui["ind_bar"], progress_color=warna)
         ui["ind_bar"].set(min(s["indikator"] / ind["maks"], 1.0) if ind["maks"] else 0.0)
 
         self._gambar_mesin(k, s)
@@ -729,19 +689,11 @@ class AplikasiSimulasi(ctk.CTk):
         if s["status"] == "BUSUK":
             gambar_tanda_busuk(c, w, h)
 
-        # Legenda cukup digambar ulang saat status atau lebarnya berubah
-        leg = ui["legenda"]
-        kini = (s["status"], leg.winfo_width())
-        if self._legenda_kini.get(k) != kini:
-            gambar_legenda(leg, d["bahan"], s["status"])
-            self._legenda_kini[k] = kini
-
     def _isi_tab_hasil(self):
         for k in MESIN:
             d, ui = self.sim[k], self.hasil_ui[k]
             r = d["ringkas"]
-            fg, teks = WARNA_STATUS[r["status"]]
-            ui["verdik"].configure(text=TEKS_VERDIK[r["status"]], fg_color=fg, text_color=teks)
+            ui["verdik"].configure(text=TEKS_VERDIK[r["status"]], text_color=WARNA_STATUS[r["status"]])
             ui["alasan"].configure(text=r["alasan"])
             ui["ringkas"].configure(text=f"Total {r['total']} jam · pH akhir {r['ph']:.2f} · "
                                          f"Tekstur akhir {r['tekstur']:.1f}")
